@@ -1,24 +1,31 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useRef } from "react";
 import { predictChurn } from "@/lib/api";
 import { PredictRequest, PredictResponse } from "@/lib/types";
 
-const initialFormData: PredictRequest = {
+// Allow numeric fields to be number or empty string during editing
+type FormState = {
+  [K in keyof PredictRequest]: PredictRequest[K] extends number
+    ? number | ""
+    : PredictRequest[K];
+};
+
+const initialFormData: FormState = {
   Contract: "Month-to-Month",
-  "Tenure.in.Months": 1,
-  "Total.Long.Distance.Charges": 0,
+  "Tenure.in.Months": 24, // Realistic tenure
+  "Total.Long.Distance.Charges": 500.00,
   "Online.Security": "No",
   "Premium.Tech.Support": "No",
   "Number.of.Referrals": 0,
   "Internet.Type": "DSL",
-  "Monthly.Charge": 0,
-  Age: 30,
-  "Total.Charges": 0,
-  "Avg.Monthly.GB.Download": 0,
+  "Monthly.Charge": 65.50, // Realistic charge
+  Age: 35,
+  "Total.Charges": 1500.00, // Realistic total
+  "Avg.Monthly.GB.Download": 20,
   "Online.Backup": "No",
   Married: "No",
-  "Avg.Monthly.Long.Distance.Charges": 0,
+  "Avg.Monthly.Long.Distance.Charges": 25.50,
   "Number.of.Dependents": 0,
   Offer: "Offer A",
   "Payment.Method": "Electronic Check",
@@ -28,16 +35,19 @@ const initialFormData: PredictRequest = {
 };
 
 export default function Home() {
-  const [formData, setFormData] = useState<PredictRequest>(initialFormData);
+  const [formData, setFormData] = useState<FormState>(initialFormData);
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState<PredictResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const resultRef = useRef<HTMLDivElement>(null);
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
     const { name, value, type } = e.target;
     setFormData((prev) => ({
       ...prev,
-      [name]: type === "number" ? Number(value) : value,
+      [name]: type === "number" 
+        ? (value === "" ? "" : Number(value)) 
+        : value,
     }));
   };
 
@@ -47,9 +57,23 @@ export default function Home() {
     setError(null);
     setResult(null);
 
+    // Convert empty strings to 0 before sending
+    const payload = Object.entries(formData).reduce((acc, [key, value]) => {
+      acc[key as keyof PredictRequest] = value === "" ? 0 : value;
+      return acc;
+    }, {} as any) as PredictRequest;
+
     try {
-      const response = await predictChurn(formData);
+      const response = await predictChurn(payload);
       setResult(response);
+      
+      // Scroll to result on mobile
+      setTimeout(() => {
+        if (window.innerWidth < 1024 && resultRef.current) {
+          resultRef.current.scrollIntoView({ behavior: "smooth", block: "center" });
+        }
+      }, 100);
+      
     } catch (err) {
       console.error("Prediction error:", err);
       setError("Failed to predict churn. Check console for details.");
@@ -67,21 +91,11 @@ export default function Home() {
         <div className="absolute top-[40%] left-[20%] w-[40%] h-[80%] rounded-full bg-indigo-200/20 blur-3xl"></div>
       </div>
 
-      {/* Navbar Placeholder */}
+      {/* Navbar */}
       <nav className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-20 flex items-center justify-between">
         <div className="flex items-center gap-2">
           <div className="h-8 w-8 bg-blue-600 rounded-lg flex items-center justify-center text-white font-bold">C</div>
           <span className="font-bold text-xl tracking-tight">ChurnPredict</span>
-        </div>
-        <div className="hidden md:flex gap-8 text-sm font-medium text-slate-600">
-          <a href="#" className="hover:text-blue-600 transition-colors">Features</a>
-          <a href="#" className="hover:text-blue-600 transition-colors">Documentation</a>
-          <a href="#" className="hover:text-blue-600 transition-colors">API</a>
-        </div>
-        <div>
-          <button className="text-sm font-medium bg-slate-100 hover:bg-slate-200 px-4 py-2 rounded-full transition-colors">
-            Sign In
-          </button>
         </div>
       </nav>
 
@@ -102,17 +116,10 @@ export default function Home() {
           <div className="flex flex-col sm:flex-row items-center justify-center gap-4">
             <button 
               onClick={() => document.getElementById('prediction-form')?.scrollIntoView({ behavior: 'smooth' })}
-              className="px-8 py-4 bg-blue-600 hover:bg-blue-700 text-white rounded-full font-semibold shadow-lg shadow-blue-600/30 transition-all hover:-translate-y-1"
+              className="px-8 py-4 bg-blue-600 hover:bg-blue-700 text-white rounded-full font-semibold shadow-lg shadow-blue-600/30 transition-all hover:-translate-y-1 cursor-pointer"
             >
               Start Predicting
             </button>
-            <a href="#" className="px-8 py-4 text-slate-700 hover:text-blue-600 font-semibold flex items-center gap-2 group transition-colors">
-              <svg className="w-5 h-5 group-hover:translate-x-1 transition-transform" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z" />
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-              </svg>
-              Watch Demo
-            </a>
           </div>
         </div>
 
@@ -135,8 +142,8 @@ export default function Home() {
             </div>
 
             <div className="flex flex-col lg:flex-row">
-              {/* Sidebar (Visual decoration) */}
-              <div className="hidden lg:flex flex-col w-64 bg-slate-50 border-r border-slate-200 p-6 gap-6">
+              {/* Sidebar (Visual decoration on desktop, top section on mobile) */}
+              <div className="flex flex-col w-full lg:w-64 bg-slate-50 lg:border-r border-b lg:border-b-0 border-slate-200 p-6 gap-6 order-first lg:order-none">
                 <div className="space-y-1">
                   <div className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2">Menu</div>
                   <div className="flex items-center gap-3 px-3 py-2 bg-white shadow-sm rounded-lg text-blue-600 font-medium text-sm border border-slate-200">
@@ -146,7 +153,7 @@ export default function Home() {
                 </div>
                 
                 {result && (
-                   <div className={`mt-auto p-4 rounded-xl border ${result.predicted_class[0] === "Churn" ? "bg-red-50 border-red-100" : "bg-green-50 border-green-100"}`}>
+                   <div ref={resultRef} className={`mt-auto p-4 rounded-xl border ${result.predicted_class[0] === "Churn" ? "bg-red-50 border-red-100" : "bg-green-50 border-green-100"} animate-in fade-in slide-in-from-bottom-4 duration-500`}>
                      <div className="text-xs font-semibold uppercase tracking-wider mb-1 text-slate-500">Latest Prediction</div>
                      <div className={`text-2xl font-bold ${result.predicted_class[0] === "Churn" ? "text-red-700" : "text-green-700"}`}>
                        {result.predicted_class[0]}
@@ -297,7 +304,7 @@ function SelectField({ label, name, value, onChange, options }: SelectFieldProps
 interface NumberFieldProps {
   label: string;
   name: string;
-  value: number;
+  value: number | "";
   onChange: (e: React.ChangeEvent<HTMLInputElement>) => void;
   step?: string;
   prefix?: string;

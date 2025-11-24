@@ -6,6 +6,7 @@ export async function POST(request: Request) {
   try {
     const body = await request.json();
 
+    console.log("base url", EXTERNAL_API_URL);
     // Forward the request to the R backend
     const res = await fetch(`${EXTERNAL_API_URL}/predict`, {
       method: "POST",
